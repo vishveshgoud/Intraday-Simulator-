@@ -31,12 +31,13 @@ ULTRACEMCO NTPC POWERGRID ONGC TATASTEEL JSWSTEEL HINDALCO COALINDIA ADANIENT
 ADANIPORTS M&M BAJAJFINSV TECHM NESTLEIND GRASIM CIPLA DRREDDY EICHERMOT
 HEROMOTOCO APOLLOHOSP INDUSINDBK BPCL TATACONSUM BRITANNIA SBILIFE HDFCLIFE""".split()
 
-STRATEGIES = ["open_high", "open_low", "breakout"]
+STRATEGIES = ["momentum", "open_high", "open_low", "breakout"]
 
 
 @dataclass
 class Settings:
-    strategy: str = "open_high"
+    strategy: str = "momentum"
+    rising: float = 60         # momentum: % of candles that must rise (more than this)
     window_min: int = 15        # watch 09:15 to 09:30 before deciding
     tolerance: float = 0.05     # % by which price may miss open and still count
     stop: float = 0.5           # sell if price falls this % below buy price
@@ -119,6 +120,10 @@ def find_entry(day, cfg):
 
     open_price = first["Open"].iloc[0]
     tol = cfg.tolerance / 100
+    if cfg.strategy == "momentum":      # rose most of the time and is above the open
+        previous = first["Close"].shift(1).fillna(open_price)
+        rising = (first["Close"] > previous).mean() * 100
+        return after if rising > cfg.rising and first["Close"].iloc[-1] > open_price else None
     if cfg.strategy == "open_high":     # never traded above the open
         return after if first["High"].max() <= open_price * (1 + tol) else None
     if cfg.strategy == "open_low":      # never traded below the open
@@ -228,7 +233,7 @@ def cmd_backtest(args, cfg):
     if trades:
         pd.DataFrame(trades).to_csv("trades.csv", index=False)
         print("Saved every trade to trades.csv")
-    print("\nSame days, all three entry rules:")
+    print("\nSame days, all entry rules:")
     for name in STRATEGIES:
         rows = backtest(data, dates, args.capital, replace(cfg, strategy=name))
         print(f"  {name:<10} {len(rows):>4} trades   net Rs {sum(r['net_profit'] for r in rows):>10,.2f}")
@@ -301,7 +306,7 @@ def main():
     p = argparse.ArgumentParser(description="Intraday paper trading simulator (NSE)")
     p.add_argument("command", choices=["backtest", "live", "tune"])
     p.add_argument("--capital", type=float, default=100000)
-    p.add_argument("--strategy", choices=STRATEGIES, default="open_high")
+    p.add_argument("--strategy", choices=STRATEGIES, default="momentum")
     p.add_argument("--interval", choices=["1m", "5m"], default="1m")
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--stop", type=float, default=0.5)

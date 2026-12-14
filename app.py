@@ -14,10 +14,13 @@ capital = st.number_input("Money to invest (Rs)", 10000, 10000000, 100000, 10000
 with st.expander("Strategy settings"):
     strategy = st.selectbox("Buy rule", t.STRATEGIES,
                             format_func=lambda s: s.replace("_", " = ") if "_" in s else s)
+    rising = 60
+    if strategy == "momentum":
+        rising = st.slider("Minutes rising in first 15, more than %", 50, 80, 60, 5)
     stop = st.slider("Stop loss %", 0.2, 2.0, 0.5, 0.1)
     target = st.slider("Start trailing after gain %", 0.5, 3.0, 1.0, 0.1)
     trail = st.slider("Sell on drop from peak %", 0.1, 1.0, 0.3, 0.1)
-cfg = t.Settings(strategy=strategy, stop=stop, target=target, trail=trail)
+cfg = t.Settings(strategy=strategy, rising=rising, stop=stop, target=target, trail=trail)
 
 
 @st.cache_data(ttl=60, show_spinner="Getting prices...")
@@ -66,9 +69,13 @@ with today_tab:
 
 with past_tab:
     days = st.slider("How many trading days", 5, 55, 30)
+    # momentum counts one-minute moves, and only about a week of those is available
+    interval = "1m" if strategy == "momentum" else "5m"
+    if interval == "1m":
+        st.caption("This buy rule needs 1-minute prices, so only about the last week is tested.")
     if st.button("Run backtest"):
         try:
-            data = prices("5m", 60)
+            data = prices(interval, 60)
             today = datetime.now(t.IST).date()
             dates = [d for d in t.trading_dates(data) if d < today][-days:]
             trades = t.backtest(data, dates, capital, cfg)
